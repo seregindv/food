@@ -4,6 +4,7 @@ import { FoodInfo, MealView, mealNames } from '../models/meal-view';
 
 export const DAY_NAMES = ['пн', 'вт', 'ср', 'чт', 'пт'];
 export const MEAL_ICONS = ['🍳', '1️⃣', '2️⃣', '🧋', '🥨', '🌯', '🍲', '🥗', '🍗', '🍟', '🍰', '🧂', '🥪'] as const;
+const saladKeywords = ['цезарь', 'салат', 'оливье', 'спаржа', 'морковь', 'капуста'];
 const nutritionKeys = ['calories', 'protein', 'fat', 'carbs'] as const;
 
 function formatNutrition(value: number | undefined, index: number): string {
@@ -157,11 +158,15 @@ export class MealDataService {
     return values.flatMap((name, index) => {
       if (!name) return [];
       const info = this.foodInfo()[name.trim()];
-      const numbers = nutritionKeys.map((key) => info?.[key]);
+      const numbers = nutritionKeys.map(key => info?.[key]);
+      const defaultIcon = MEAL_ICONS[index];
+      const icon = defaultIcon === '🍗' && saladKeywords.some(keyword => name.toLocaleLowerCase().includes(keyword))
+        ? '🥗'
+        : defaultIcon;
       return [
         {
           index,
-          icon: MEAL_ICONS[index],
+          icon,
           name,
           ...mealNames(name),
           info,
