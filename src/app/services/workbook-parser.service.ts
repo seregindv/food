@@ -129,6 +129,7 @@ function parseWorkbook(
             break;
           case 'завтраки':
           case 'завтрак':
+          case 'завтраки / doručak':
             mealColumns['🍳'] = column;
             mealTitleRow = row;
             break;
@@ -144,6 +145,7 @@ function parseWorkbook(
           case 'напитки и десерты':
           case 'десерты и напитки':
           case 'сок':
+          case 'десерты и напитки / dezerti i pice':
             mealColumns['🧋'] = column;
             mealTitleRow = row;
             break;
@@ -157,12 +159,14 @@ function parseWorkbook(
             break;
           case 'супы':
           case 'суп':
+          case 'супы / supe i čorbe':
             mealColumns['🍲'] = column;
             mealTitleRow = row;
             break;
           case 'сaлат': // First 'а' is Latin.
           case 'сaлаты и закуски':
           case 'салат':
+          case 'салаты / salate':
             mealColumns['🥗'] = column;
             mealTitleRow = row;
             break;
@@ -171,6 +175,7 @@ function parseWorkbook(
           case 'горячее':
           case 'горячее - обеды':
           case 'горячее / супы / салаты':
+          case 'горячие блюда / glavna jela':
             mealColumns['🍗'] = column;
             mealTitleRow = row;
             break;
