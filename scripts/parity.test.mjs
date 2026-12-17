@@ -286,12 +286,12 @@ test('detaching removes event listeners and pending animation', async () => {
 });
 
 const names = sourceModule('src/app/models/meal-view.ts');
+const mealData = sourceModule('src/app/services/meal-data.service.ts', {}, {
+  './storage.service': {},
+  '../models/meal-view': names,
+});
 
 function parseMonday(...rows) {
-  const mealData = sourceModule('src/app/services/meal-data.service.ts', {}, {
-    './storage.service': {},
-    '../models/meal-view': names,
-  });
   const { WorkbookParserService } = sourceModule('src/app/services/workbook-parser.service.ts', {}, {
     './meal-data.service': mealData,
   });
@@ -477,7 +477,7 @@ test('deleting the last stored week clears selection and displayed meals', () =>
   assert.equal(state.itemsForDay(state.selectedDay()).length, 0);
 });
 
-function mealActions() {
+function mealActions(meals = ['Завтрак', null, null, 'Кофе'], eaten = [0]) {
   let copied = '';
   let shared;
   let timer;
@@ -503,18 +503,19 @@ function mealActions() {
       clearTimeout() {},
     },
     {
-      '../../services/meal-data.service': { MEAL_ICONS: ['🍳', '1️⃣', '2️⃣', '🧋'] },
+      '../../services/meal-data.service': mealData,
     },
   );
-  const actions = new MealActionsComponent({
-    meals: () => ['Завтрак', null, null, 'Кофе'],
-    eaten: () => [0],
+  const actions = new MealActionsComponent();
+  actions.meals = {
+    meals: () => meals,
+    eaten: () => eaten,
     error: {
       set: (value) => {
         error = value;
       },
     },
-  });
+  };
   actions.day.set('вт');
   return {
     actions,
@@ -538,6 +539,24 @@ test('copy keeps the original greeting and slot icon, excludes eaten food, and r
 test('share uses the selected weekday and the same uneaten-meal payload', async () => {
   const fixture = mealActions();
   await fixture.actions.share();
-  assert.equal(fixture.shared().title, 'Еда за вт');
+  assert.equal(fixture.shared().title, 'Еда за вт 🧋');
   assert.equal(fixture.shared().text, 'Привет! Съешьте пожалуйста мою еду\n\n🧋 Кофе');
+});
+
+test('share title lists only the shared icons in message order', async () => {
+  const fixture = mealActions(['Омлет', null, null, 'Чай', null, null, 'Суп', 'Салат', 'Курица']);
+  fixture.actions.day.set('чт');
+  await fixture.actions.share();
+  assert.equal(fixture.shared().title, 'Еда за чт 🧋🍲🥗🍗');
+  assert.equal(
+    fixture.shared().text,
+    'Привет! Съешьте пожалуйста мою еду\n\n🧋 Чай\n\n🍲 Суп\n\n🥗 Салат\n\n🍗 Курица',
+  );
+});
+
+test('share title ends at the weekday when all meals are eaten', async () => {
+  const fixture = mealActions(['Омлет'], [0]);
+  await fixture.actions.share();
+  assert.equal(fixture.shared().title, 'Еда за вт');
+  assert.equal(fixture.shared().text, 'Привет! Съешьте пожалуйста мою еду');
 });

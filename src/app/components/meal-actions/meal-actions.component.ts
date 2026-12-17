@@ -31,7 +31,7 @@ export class MealActionsComponent {
 
   async copy(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.shareText());
+      await navigator.clipboard.writeText(this.shareData().text);
       this.copyDisabled.set(true);
       clearTimeout(this.copyTimer);
       this.copyTimer = setTimeout(() => this.copyDisabled.set(false), 2000);
@@ -42,7 +42,7 @@ export class MealActionsComponent {
 
   async share(): Promise<void> {
     try {
-      await navigator.share({ title: 'Еда за ' + this.day(), text: this.shareText() });
+      await navigator.share(this.shareData());
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         this.meals.error.set('Не удалось поделиться');
@@ -50,13 +50,19 @@ export class MealActionsComponent {
     }
   }
 
-  private shareText(): string {
+  private shareData(): { title: string; text: string } {
     const eaten = this.meals.eaten();
-    const lines = this.meals
-      .meals()
-      .flatMap((meal, index) =>
-        meal && !eaten.includes(index) ? [MEAL_ICONS[index] + ' ' + meal] : [],
-      );
-    return 'Привет! Съешьте пожалуйста мою еду' + (lines.length ? '\n\n' + lines.join('\n\n') : '');
+    const lines = ['Привет! Съешьте пожалуйста мою еду'];
+    let icons = '';
+    this.meals.meals().forEach((meal, index) => {
+      if (!meal || eaten.includes(index)) return;
+      const icon = MEAL_ICONS[index];
+      icons += icon;
+      lines.push(icon + ' ' + meal);
+    });
+    return {
+      title: 'Еда за ' + this.day() + (icons ? ' ' + icons : ''),
+      text: lines.join('\n\n'),
+    };
   }
 }
