@@ -17,14 +17,11 @@
             <label class="meal-name" [attr.for]="preview ? null : 'meal' + (item.index + 1)">
               <div class="meal-name-primary">{{ item.primary }}</div>
               <div class="meal-name-secondary">{{ item.secondary }}</div>
-              <button
-                type="button"
-                class="meal-weight"
-                [class.hidden]="!item.info?.weight"
-                (click)="foodDialog.open(item.index)"
-              >
-                {{ item.info?.weight }}
-              </button>
+              @if (item.info; as info) {
+                <button type="button" class="meal-weight" (click)="foodDialog.open(item.index)">
+                  {{ info.weight || 'info' }}
+                </button>
+              }
               <div
                 class="nutrition-grid"
                 [class.hidden]="!item.hasNutrition || !meals.displayNutrition()"

@@ -142,6 +142,7 @@ function parseWorkbook(
             break;
           case 'напиток':
           case 'напитки и десерты':
+          case 'десерты и напитки':
           case 'сок':
             mealColumns['🧋'] = column;
             mealTitleRow = row;
@@ -216,7 +217,7 @@ function parseWorkbook(
         }
       });
       let lastMealIndex = meals.length - 1;
-      for (; lastMealIndex >= 0 && !meals[lastMealIndex]; lastMealIndex--) {}
+      for (; lastMealIndex >= 0 && !meals[lastMealIndex]; lastMealIndex--) { }
       const mealsByDay = (sheetData[employeeName] ||= {});
       if (lastMealIndex >= 0) {
         mealsByDay[dayName] = meals.slice(0, lastMealIndex + 1);
