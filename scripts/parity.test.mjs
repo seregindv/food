@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
+import xlsx from 'xlsx';
 
 const angular = {
   Injectable: () => (value) => value,
@@ -285,6 +286,56 @@ test('detaching removes event listeners and pending animation', async () => {
 });
 
 const names = sourceModule('src/app/models/meal-view.ts');
+
+function parseMonday(...rows) {
+  const mealData = sourceModule('src/app/services/meal-data.service.ts', {}, {
+    './storage.service': {},
+    '../models/meal-view': names,
+  });
+  const { WorkbookParserService } = sourceModule('src/app/services/workbook-parser.service.ts', {}, {
+    './meal-data.service': mealData,
+  });
+  const sheet = xlsx.utils.aoa_to_sheet([[], [], ...rows]);
+  const workbook = { SheetNames: ['пн'], Sheets: { пн: sheet } };
+  const { sheetData } = new WorkbookParserService().parseWorkbook(workbook, xlsx, false);
+  return Array.from(sheetData['Test Employee'].пн);
+}
+
+test('workbook matches meal keywords without treating the first order as headers', () => {
+  const meals = parseMonday(
+    [
+      'Сотрудник',
+      'Мой завтрак',
+      'Десерты и напитки дня',
+      'Суп дня',
+      'Сaлаты на выбор',
+      'Горячее / супы / салаты',
+      'Мой гарнир',
+      'Мини-десерты',
+    ],
+    ['Test Employee', 'Омлет', 'Чай', 'Суп с фасолью', 'Салат Цезарь', 'Курица', 'Рис', 'Торт'],
+  );
+  assert.deepEqual(meals, [
+    'Омлет', null, null, 'Чай', null, null, 'Суп с фасолью', 'Салат Цезарь', 'Курица', 'Рис', 'Торт',
+  ]);
+});
+
+test('workbook ignores the Список and Чизбургер columns in a second header row', () => {
+  const meals = parseMonday(
+    [1, 'Участник'],
+    [null, null, 'СОК', 'Список', 'Салаты дня', 'Чизбургер', 'Выпечка - десерты'],
+    [2, 'Test Employee', 'Яблоко', 'Ignore', 'Цезарь', 'Бургер', 'Кекс'],
+  );
+  assert.deepEqual(meals, [
+    null, null, null, 'Яблоко', null, null, null, 'Цезарь', null, null, 'Кекс',
+  ]);
+});
+
+test('workbook accepts Чизбургер as a meal under the exact Бургер heading', () => {
+  const meals = parseMonday(['Сотрудник', 'Бургер'], ['Test Employee', 'Чизбургер']);
+  assert.equal(meals[8], 'Чизбургер');
+});
+
 class TestDate extends Date {
   constructor(...args) {
     super(...(args.length ? args : ['2026-10-27T12:00:00+01:00']));

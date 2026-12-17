@@ -3,6 +3,7 @@ import type * as XLSXTypes from 'xlsx';
 import { DAY_NAMES, MEAL_ICONS } from './meal-data.service';
 
 type XLSXModule = typeof import('xlsx');
+type MealIcon = (typeof MEAL_ICONS)[number];
 
 export interface ParsedWorkbook {
   sheetData: Record<string, Record<string, (string | null)[]>>;
@@ -72,6 +73,30 @@ export class WorkbookParserService {
   }
 }
 
+function mealIconForTitle(title: string): MealIcon | undefined {
+  if (title.includes('завтрак')) return '🍳';
+  if (title === 'блюдо 1') return '1️⃣';
+  if (title === 'блюдо 2') return '2️⃣';
+  if (title.includes('напит') || title === 'сок') return '🧋';
+  if (title === 'выпечка') return '🥨';
+  if (title === 'закуски') return '🌯';
+  // Should preceed суп and салат as горячее / супы / салаты column contains main course
+  if (title.includes('горяч') || title === 'бургер') return '🍗';
+  if (title.includes('суп')) return '🍲';
+  // Also accepts first 'а' Latin
+  if (title.includes('салат') || title.includes('сaлат')) return '🥗';
+  if (title.includes('гарнир')) return '🍟';
+  if (title.includes('десерт')) return '🍰';
+  if (title === 'соусы и топпинги') return '🧂';
+  if (title === 'сендвичи') return '🥪';
+  return undefined;
+}
+
+function getEmployeeName(value: unknown): string | undefined {
+  const name = value?.toString().trim();
+  return name?.includes(' ') ? name : undefined;
+}
+
 function parseWorkbook(
   workbook: XLSXTypes.WorkBook & { fileName?: string | null },
   xlsx: XLSXModule,
@@ -115,106 +140,32 @@ function parseWorkbook(
       continue;
     }
 
-    const mealColumns: Partial<Record<(typeof MEAL_ICONS)[number], number>> = {};
+    const mealColumns: Partial<Record<MealIcon, number>> = {};
     let mealTitleRow = 0;
     let employeeColumnIndex = 0;
-    for (let row = 0; row < 2; row++) {
-      const mealTitles = jsonData[row];
-      for (let column = 0; column < mealTitles.length; column++) {
-        const title = mealTitles[column]?.toLowerCase && mealTitles[column].toLowerCase();
-        switch (title) {
-          case 'участник':
-          case 'сотрудник':
-            employeeColumnIndex = column;
-            break;
-          case 'завтраки':
-          case 'завтрак':
-          case 'завтраки / doručak':
-            mealColumns['🍳'] = column;
-            mealTitleRow = row;
-            break;
-          case 'блюдо 1':
-            mealColumns['1️⃣'] = column;
-            mealTitleRow = row;
-            break;
-          case 'блюдо 2':
-            mealColumns['2️⃣'] = column;
-            mealTitleRow = row;
-            break;
-          case 'напиток':
-          case 'напитки и десерты':
-          case 'десерты и напитки':
-          case 'сок':
-          case 'десерты и напитки / dezerti i pice':
-            mealColumns['🧋'] = column;
-            mealTitleRow = row;
-            break;
-          case 'выпечка':
-            mealColumns['🥨'] = column;
-            mealTitleRow = row;
-            break;
-          case 'закуски':
-            mealColumns['🌯'] = column;
-            mealTitleRow = row;
-            break;
-          case 'супы':
-          case 'суп':
-          case 'супы / supe i čorbe':
-            mealColumns['🍲'] = column;
-            mealTitleRow = row;
-            break;
-          case 'сaлат': // First 'а' is Latin.
-          case 'сaлаты и закуски':
-          case 'салат':
-          case 'салаты / salate':
-            mealColumns['🥗'] = column;
-            mealTitleRow = row;
-            break;
-          case 'горячие блюда':
-          case 'бургер':
-          case 'горячее':
-          case 'горячее - обеды':
-          case 'горячее / супы / салаты':
-          case 'горячие блюда / glavna jela':
-            mealColumns['🍗'] = column;
-            mealTitleRow = row;
-            break;
-          case 'гарнир':
-          case 'гарниры':
-          case 'дополнительный гарнир по желанию':
-            mealColumns['🍟'] = column;
-            mealTitleRow = row;
-            break;
-          case 'десерт':
-          case 'десерты':
-          case 'выпечка - десерты':
-          case 'выпечка - десерты - фрукты':
-            mealColumns['🍰'] = column;
-            mealTitleRow = row;
-            break;
-          case 'соусы и топпинги':
-            mealColumns['🧂'] = column;
-            mealTitleRow = row;
-            break;
-          case 'сендвичи':
-            mealColumns['🥪'] = column;
-            mealTitleRow = row;
-            break;
+    for (const [row, mealTitles] of jsonData.slice(0, 2).entries()) {
+      // The first employee's dishes can contain the same words as the headers.
+      if (Object.keys(mealColumns).length && getEmployeeName(mealTitles[employeeColumnIndex])) break;
+      for (const [column, value] of mealTitles.entries()) {
+        if (typeof value !== 'string') continue;
+        const title = value.toLowerCase();
+        if (title === 'участник' || title === 'сотрудник') {
+          employeeColumnIndex = column;
+          continue;
+        }
+        const icon = mealIconForTitle(title);
+        if (icon) {
+          mealColumns[icon] = column;
+          mealTitleRow = row;
         }
       }
     }
 
-    const mealIndexes = MEAL_ICONS.map(icon => mealColumns[icon]);
+    const mealIndexes = MEAL_ICONS.map((icon) => mealColumns[icon]);
     for (let rowIndex = mealTitleRow + 1; rowIndex < jsonData.length; rowIndex++) {
       const row = jsonData[rowIndex];
-      let employeeName = row[employeeColumnIndex];
-      if (
-        employeeName == null ||
-        !(employeeName = employeeName.toString().trim()) ||
-        !employeeName.includes(' ')
-      ) {
-        continue;
-      }
+      const employeeName = getEmployeeName(row[employeeColumnIndex]);
+      if (!employeeName) continue;
       const meals = new Array(MEAL_ICONS.length).fill(null);
       mealIndexes.forEach((index, mealIndex) => {
         if (index !== undefined) {
