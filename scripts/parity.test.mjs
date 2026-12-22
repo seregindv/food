@@ -339,7 +339,7 @@ class TestDate extends Date {
 }
 
 function mealState(dates = ['2026-10-26'], dataByDate = {}) {
-  const values = new Map([['selectedEmployee', 'full']]);
+  const values = new Map([['settings', JSON.stringify({ employee: 'full' })]]);
   const data = {
     full: {
       пн: ['Омлет / Omelette'],

@@ -169,7 +169,6 @@ function parseWorkbook(
     }
 
     const mealIndexes = [...mealColumns.keys()].filter(column => column !== employeeColumnIndex).sort((a, b) => a - b);
-    icons[dayName] = mealIndexes.map(column => mealColumns.get(column)!);
     for (let rowIndex = mealTitleRow + 1; rowIndex < jsonData.length; rowIndex++) {
       const row = jsonData[rowIndex];
       const employeeName = getEmployeeName(row[employeeColumnIndex]);
@@ -192,6 +191,9 @@ function parseWorkbook(
     const sheetHasFood = Object.values(sheetData).some((employeeData) =>
       employeeData[dayName]?.some((meal) => meal),
     );
+    if (sheetHasFood) {
+      icons[dayName] = mealIndexes.map(column => mealColumns.get(column)!);
+    }
     if (useFirstDataSheet && sheetHasFood) {
       break;
     }

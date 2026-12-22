@@ -48,7 +48,7 @@ export class MealDataService {
     this.mascot.set(settings.mascot ?? 'donkey');
     this.displayNutrition.set(settings.displayNutrition ?? false);
     this.displayTotalNutrition.set(settings.displayTotalNutrition ?? false);
-    this.selectedEmployee.set(localStorage.getItem('selectedEmployee') ?? '');
+    this.selectedEmployee.set(settings.employee ?? '');
     this.reload();
   }
 
@@ -78,7 +78,7 @@ export class MealDataService {
     this.icons.set(date ? this.storage.getDayIcons(date) : {});
     this.foodInfo.set(date ? this.storage.getFoodInfo(date) : {});
     this.employees.set(Object.keys(this.data()).sort());
-    const remembered = localStorage.getItem('selectedEmployee') ?? '';
+    const remembered = this.storage.getSettings().employee ?? '';
     this.selectedEmployee.set(this.employees().includes(remembered) ? remembered : '');
     this.selectedDay.set(this.defaultDay());
     this.selectEmployee(this.selectedEmployee(), false);
@@ -87,8 +87,7 @@ export class MealDataService {
   selectEmployee(employee: string, remember = true): void {
     this.selectedEmployee.set(employee);
     if (remember) {
-      if (employee) localStorage.setItem('selectedEmployee', employee);
-      else localStorage.removeItem('selectedEmployee');
+      this.storage.setSettings({ employee: employee || undefined });
     }
     const employeeData = this.data()[employee] ?? {};
     this.days.set(DAY_NAMES.filter((day) => (employeeData[day]?.length ?? 0) > 0));

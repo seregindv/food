@@ -18,6 +18,7 @@ interface StoredSheetLinks {
 }
 
 interface AppSettings {
+  employee?: string;
   mascot?: string;
   displayNutrition?: boolean;
   displayTotalNutrition?: boolean;

@@ -45,3 +45,13 @@ test('columns retain order and icons when values are empty or calculated', () =>
   assert.equal(parsed.icons.пн[1], '🍳');
   assert.equal(parsed.icons.пн[2], '🍲');
 });
+
+test('days without meal data do not store icons', () => {
+  const sheet = xlsx.utils.aoa_to_sheet([
+    [], [],
+    ['Сотрудник', 'Завтрак', 'Паста'],
+    ['Test Employee', null, null],
+  ]);
+  const parsed = new WorkbookParserService().parseWorkbook({ SheetNames: ['пн'], Sheets: { пн: sheet } }, xlsx, false);
+  assert.deepEqual(plain(parsed.icons), {});
+});
