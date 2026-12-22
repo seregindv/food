@@ -3,7 +3,6 @@ import { StorageService, SavedSheet } from './storage.service';
 import { FoodInfo, MealView, mealNames } from '../models/meal-view';
 
 export const DAY_NAMES = ['пн', 'вт', 'ср', 'чт', 'пт'];
-export const MEAL_ICONS = ['🍳', '1️⃣', '2️⃣', '🧋', '🥨', '🌯', '🍲', '🥗', '🍗', '🍟', '🍰', '🧂', '🥪'] as const;
 const saladKeywords = ['цезарь', 'салат', 'оливье', 'спаржа', 'морковь', 'капуста'];
 const nutritionKeys = ['calories', 'protein', 'fat', 'carbs'] as const;
 
@@ -34,6 +33,7 @@ export class MealDataService {
   readonly error = signal('');
   readonly loading = signal(false);
   readonly data = signal<Record<string, Record<string, (string | null)[]>>>({});
+  readonly icons = signal<Record<string, string[]>>({});
   readonly foodInfo = signal<Record<string, FoodInfo>>({});
   readonly employees = signal<string[]>([]);
   readonly meals = signal<(string | null)[]>([]);
@@ -75,6 +75,7 @@ export class MealDataService {
   selectWeek(date: string): void {
     this.selectedWeek.set(date);
     this.data.set(date ? (this.storage.getSheetData(date) ?? {}) : {});
+    this.icons.set(date ? this.storage.getDayIcons(date) : {});
     this.foodInfo.set(date ? this.storage.getFoodInfo(date) : {});
     this.employees.set(Object.keys(this.data()).sort());
     const remembered = localStorage.getItem('selectedEmployee') ?? '';
@@ -159,7 +160,7 @@ export class MealDataService {
       if (!name) return [];
       const info = this.foodInfo()[name.trim()];
       const numbers = nutritionKeys.map(key => info?.[key]);
-      const defaultIcon = MEAL_ICONS[index];
+      const defaultIcon = this.icons()[day]?.[index] ?? '';
       const icon = defaultIcon === '🍗' && saladKeywords.some(keyword => name.toLocaleLowerCase().includes(keyword))
         ? '🥗'
         : defaultIcon;

@@ -6,9 +6,14 @@ export interface SavedSheet {
   additions: { days: string; link: string }[];
 }
 
+export interface SheetSource {
+  url: string;
+  icons: Record<string, string[]>;
+}
+
 interface StoredSheetLinks {
-  main: string | null;
-  days: { link: string; days: string[]; mode: 'replace' | 'add' }[];
+  main: SheetSource | null;
+  days: (SheetSource & { days: string[]; mode: 'replace' | 'add' })[];
   menu: string[];
 }
 
@@ -40,10 +45,10 @@ export class StorageService {
         const links = this.read<any>(`sheetLink_${date}`) ?? { main: null, days: [], menu: [] };
         const additions = (links.days ?? []).map((entry: any) => ({
           days: `${entry.mode === 'add' ? '+' : ''}${entry.days.join('-')}`,
-          link: entry.link,
+          link: entry.url,
         }));
         additions.push(...(links.menu ?? []).map((link: string) => ({ days: 'меню', link })));
-        return { date, link: links.main, additions };
+        return { date, link: links.main?.url ?? "", additions };
       });
   }
 
@@ -63,7 +68,7 @@ export class StorageService {
     this.write(`eaten_${date}`, data);
   }
 
-  setSheetData(date: string, data: unknown, link?: string | null): void {
+  setSheetData(date: string, data: unknown, link?: string | null, icons: Record<string, string[]> = {}): void {
     this.write(`sheetData_${date}`, data);
     if (!link) {
       return;
@@ -74,13 +79,13 @@ export class StorageService {
       dates.push(date);
       this.write('sheetDates', dates);
     }
-    this.write(`sheetLink_${date}`, { main: link, days: [], menu: [] });
+    this.write(`sheetLink_${date}`, { main: { url: link, icons }, days: [], menu: [] });
   }
 
-  setMainSheetLink(date: string, link: string): void {
+  setMainSheetLink(date: string, link: string, icons: Record<string, string[]>, days: string[]): void {
     this.ensureWeek(date);
     const links = this.getSheetLinks(date);
-    links.main = link;
+    links.main = { url: link, icons: { ...links.main?.icons, ...Object.fromEntries(days.map(day => [day, icons[day] ?? []])) } };
     this.write(`sheetLink_${date}`, links);
   }
 
@@ -114,7 +119,7 @@ export class StorageService {
     return this.read<StoredSheetLinks>(`sheetLink_${date}`) ?? { main: null, days: [], menu: [] };
   }
 
-  setAddedSheetLink(date: string, link: string, dayNames: string[]): void {
+  setAddedSheetLink(date: string, link: string, dayNames: string[], icons: Record<string, string[]>): void {
     const links = this.getSheetLinks(date);
     const selectedDays = new Set(dayNames);
     links.days = links.days
@@ -124,22 +129,36 @@ export class StorageService {
           : entry,
       )
       .filter((entry) => entry.days.length > 0);
-    links.days.push({ link, days: dayNames, mode: 'replace' });
+    links.days.push({ url: link, icons, days: dayNames, mode: 'replace' });
     this.write(`sheetLink_${date}`, links);
   }
 
-  setAddedFoodLink(date: string, link: string, dayName: string): void {
+  setAddedFoodLink(date: string, link: string, dayName: string, icons: Record<string, string[]>): void {
     const links = this.getSheetLinks(date);
-    links.days = links.days.filter(
-      (entry) => entry.mode !== 'add' || !entry.days.includes(dayName),
-    );
-    links.days.push({ link, days: [dayName], mode: 'add' });
+    links.days.push({ url: link, icons, days: [dayName], mode: 'add' });
     this.write(`sheetLink_${date}`, links);
   }
 
   addMenuLink(date: string, link: string): void {
     const links = this.getSheetLinks(date);
     if (!links.menu.includes(link)) links.menu.push(link);
+    this.write(`sheetLink_${date}`, links);
+  }
+
+  getDayIcons(date: string): Record<string, string[]> {
+    const links = this.getSheetLinks(date);
+    const icons = { ...links.main?.icons };
+    for (const source of links.days) {
+      for (const day of source.days) {
+        icons[day] = source.mode === 'add'
+          ? [...(icons[day] ?? []), ...(source.icons[day] ?? [])]
+          : [...(source.icons[day] ?? [])];
+      }
+    }
+    return icons;
+  }
+
+  setSheetLinks(date: string, links: StoredSheetLinks): void {
     this.write(`sheetLink_${date}`, links);
   }
 

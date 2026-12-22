@@ -7,7 +7,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { MEAL_ICONS, MealDataService } from '../../services/meal-data.service';
+import { MealDataService } from '../../services/meal-data.service';
 
 @Component({
   selector: 'app-meal-actions',
@@ -56,7 +56,7 @@ export class MealActionsComponent {
     let icons = '';
     this.meals.meals().forEach((meal, index) => {
       if (!meal || eaten.includes(index)) return;
-      const icon = MEAL_ICONS[index];
+      const icon = this.meals.icons()[this.day()]?.[index] ?? '';
       icons += icon;
       lines.push(icon + ' ' + meal);
     });

@@ -1,12 +1,13 @@
 import { Injectable } from '@angular/core';
 import type * as XLSXTypes from 'xlsx';
-import { DAY_NAMES, MEAL_ICONS } from './meal-data.service';
+import { DAY_NAMES } from './meal-data.service';
 
 type XLSXModule = typeof import('xlsx');
-type MealIcon = (typeof MEAL_ICONS)[number];
+
 
 export interface ParsedWorkbook {
   sheetData: Record<string, Record<string, (string | null)[]>>;
+  icons: Record<string, string[]>;
   sheetDate: Date | null;
   foodInfo: Record<string, any>;
 }
@@ -54,26 +55,24 @@ export class WorkbookParserService {
     targetData: Record<string, Record<string, (string | null)[]>>,
     sourceData: Record<string, Record<string, (string | null)[]>>,
     dayName: string,
+    offset: number,
+    sourceDay: string,
   ): void {
     for (const [employee, employeeData] of Object.entries(sourceData)) {
-      const addedMeals = Object.values(employeeData).find((meals) => meals?.some((meal) => meal));
+      const addedMeals = employeeData[sourceDay];
       if (!addedMeals) {
         continue;
       }
       const meals = ((targetData[employee] ||= {})[dayName] ||= []);
-      while (meals.length < addedMeals.length) {
-        meals.push(null);
-      }
-      addedMeals.forEach((meal, index) => {
-        if (meal) {
-          meals[index] = meal;
-        }
-      });
+      while (meals.length < offset) meals.push(null);
+      addedMeals.forEach((meal, index) => { meals[offset + index] = meal; });
     }
   }
 }
 
-function mealIconForTitle(title: string): MealIcon | undefined {
+export function mealIconForTitle(title: string): string | undefined {
+  title = title.toLowerCase();
+  if (title === 'выбрано' || title === 'кол-во') return undefined;
   if (title.includes('завтрак')) return '🍳';
   if (title === 'блюдо 1') return '1️⃣';
   if (title === 'блюдо 2') return '2️⃣';
@@ -89,7 +88,7 @@ function mealIconForTitle(title: string): MealIcon | undefined {
   if (title.includes('десерт')) return '🍰';
   if (title === 'соусы и топпинги') return '🧂';
   if (title === 'сендвичи') return '🥪';
-  return undefined;
+  return '❓';
 }
 
 function getEmployeeName(value: unknown): string | undefined {
@@ -103,6 +102,7 @@ function parseWorkbook(
   requireDate = true,
 ): ParsedWorkbook {
   const sheetData: Record<string, Record<string, (string | null)[]>> = {};
+  const icons: Record<string, string[]> = {};
   let sheetDate: Date | null = null;
   let i = 0;
   const fullDayNames = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница'];
@@ -129,47 +129,56 @@ function parseWorkbook(
       sheetDate = parseDate(date, xlsx, useFirstDataSheet ? i : (dayIndex ?? i));
     }
 
-    const jsonData: any[][] = xlsx.utils.sheet_to_json(worksheet, {
+    const allRows: any[][] = xlsx.utils.sheet_to_json(worksheet, {
       defval: null,
-      range: 'A3:M100',
+      range: { s: { r: 2, c: 0 }, e: { r: 99, c: Math.max(0, xlsx.utils.decode_range(worksheet['!ref'] || 'A1').e.c) } },
       header: 1,
-      blankrows: false,
+      blankrows: true,
+    });
+    const rowNumbers: number[] = [];
+    const jsonData = allRows.filter((row, index) => {
+      if (!row.some(value => value != null)) return false;
+      rowNumbers.push(index + 2);
+      return true;
     });
     if (jsonData.length === 0) {
       ++i;
       continue;
     }
 
-    const mealColumns: Partial<Record<MealIcon, number>> = {};
+    const mealColumns = new Map<number, string>();
     let mealTitleRow = 0;
     let employeeColumnIndex = 0;
     for (const [row, mealTitles] of jsonData.slice(0, 2).entries()) {
       // The first employee's dishes can contain the same words as the headers.
-      if (Object.keys(mealColumns).length && getEmployeeName(mealTitles[employeeColumnIndex])) break;
+      if (mealColumns.size && getEmployeeName(mealTitles[employeeColumnIndex])) break;
       for (const [column, value] of mealTitles.entries()) {
         if (typeof value !== 'string') continue;
-        const title = value.toLowerCase();
+        const title = value.trim().toLowerCase();
+        if (!title) continue;
         if (title === 'участник' || title === 'сотрудник') {
           employeeColumnIndex = column;
           continue;
         }
         const icon = mealIconForTitle(title);
         if (icon) {
-          mealColumns[icon] = column;
+          mealColumns.set(column, icon);
           mealTitleRow = row;
         }
       }
     }
 
-    const mealIndexes = MEAL_ICONS.map((icon) => mealColumns[icon]);
+    const mealIndexes = [...mealColumns.keys()].filter(column => column !== employeeColumnIndex).sort((a, b) => a - b);
+    icons[dayName] = mealIndexes.map(column => mealColumns.get(column)!);
     for (let rowIndex = mealTitleRow + 1; rowIndex < jsonData.length; rowIndex++) {
       const row = jsonData[rowIndex];
       const employeeName = getEmployeeName(row[employeeColumnIndex]);
       if (!employeeName) continue;
-      const meals = new Array(MEAL_ICONS.length).fill(null);
+      const meals = new Array(mealIndexes.length).fill(null);
       mealIndexes.forEach((index, mealIndex) => {
         if (index !== undefined) {
-          meals[mealIndex] = row[index];
+          const cell = worksheet[xlsx.utils.encode_cell({ r: rowNumbers[rowIndex], c: index })];
+          if (!cell?.f) meals[mealIndex] = row[index];
         }
       });
       let lastMealIndex = meals.length - 1;
@@ -201,7 +210,7 @@ function parseWorkbook(
   if (requireDate && !sheetDate) {
     throw new Error('Не удалось найти дату');
   }
-  return { sheetData, sheetDate, foodInfo: getFoodInfo(workbook, xlsx) };
+  return { sheetData, icons, sheetDate, foodInfo: getFoodInfo(workbook, xlsx) };
 }
 
 function getFoodInfo(workbook: XLSXTypes.WorkBook, xlsx: XLSXModule): Record<string, any> {

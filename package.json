@@ -7,7 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:parity": "node --test scripts/parity.test.mjs"
+    "test:parity": "node --test scripts/parity.test.mjs scripts/meal-columns.test.mjs"
   },
   "private": true,
   "packageManager": "npm@11.12.1",

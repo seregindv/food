@@ -1,5 +1,4 @@
 import { Component } from '@angular/core';
-import { MEAL_ICONS } from '../../services/meal-data.service';
 
 @Component({
   selector: 'app-loading-panel',
@@ -8,5 +7,5 @@ import { MEAL_ICONS } from '../../services/meal-data.service';
   templateUrl: './loading-panel.component.html',
 })
 export class LoadingPanelComponent {
-  readonly icons = MEAL_ICONS;
+  readonly icons = ['🍳', '🧋', '🥨', '🌯', '🍲', '🥗', '🍗', '🍟', '🍰', '🥪'];
 }

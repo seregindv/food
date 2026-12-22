@@ -8,8 +8,8 @@ type XLSXWorkbook = XLSXTypes.WorkBook & { fileName?: string | null };
 
 @Injectable({ providedIn: 'root' })
 export class SheetImportService {
-  private pendingImport: { sheetData: ParsedWorkbook['sheetData']; sheetDate: Date | null; foodInfo: Record<string, any>; sheetUrl: string } | null = null;
-  private pendingAddition: { sheetUrl: string; sheetData: ParsedWorkbook['sheetData']; foodInfo: Record<string, any> } | null =
+  private pendingImport: { icons: ParsedWorkbook['icons']; sheetData: ParsedWorkbook['sheetData']; sheetDate: Date | null; foodInfo: Record<string, any>; sheetUrl: string } | null = null;
+  private pendingAddition: { sheetUrl: string; icons: ParsedWorkbook['icons']; sheetData: ParsedWorkbook['sheetData']; foodInfo: Record<string, any> } | null =
     null;
   constructor(
     private meals: MealDataService,
@@ -53,10 +53,10 @@ export class SheetImportService {
   }
 
   private saveImport(parsed: ParsedWorkbook, sheetUrl: string): string {
-    const { sheetData, sheetDate, foodInfo } = parsed;
+    const { sheetData, sheetDate, foodInfo, icons } = parsed;
     const week = this.getDateString(sheetDate!);
     this.storage.dropOldSheets(this.getDateString(this.getMonday()));
-    this.storage.setSheetData(week, sheetData, sheetUrl);
+    this.storage.setSheetData(week, sheetData, sheetUrl, icons);
     this.storage.setFoodInfo(week, foodInfo);
     return week;
   }
@@ -69,12 +69,12 @@ export class SheetImportService {
     }
     const sheetUrl = this.getSheetUrl(sheetId);
     this.pendingAddition = null;
-    const { sheetData, foodInfo } = await this.downloadData(sheetUrl, false);
+    const { sheetData, foodInfo, icons } = await this.downloadData(sheetUrl, false);
     const days = mode === 'add' ? DAY_NAMES : this.parser.getAvailableDays(sheetData);
     if (!days.length) {
       throw new Error('Не удалось найти дни с едой');
     }
-    this.pendingAddition = { sheetUrl, sheetData, foodInfo };
+    this.pendingAddition = { sheetUrl, sheetData, foodInfo, icons };
     return days;
   }
 
@@ -95,7 +95,7 @@ export class SheetImportService {
       this.pendingAddition?.sheetUrl === sheetUrl
         ? this.pendingAddition
         : await this.downloadData(sheetUrl, false);
-    const { sheetData, foodInfo } = pending;
+    const { sheetData, foodInfo, icons } = pending;
     this.pendingAddition = null;
     const currentData = this.storage.getSheetData(date) ?? {};
     this.storage.ensureWeek(date);
@@ -105,17 +105,19 @@ export class SheetImportService {
       this.storage.setFoodInfo(date, currentInfo);
     }
     if (mode === 'add') {
-      this.parser.mergeFoodIntoDay(currentData, sheetData, days[0]);
+      const sourceDay = this.parser.getAvailableDays(sheetData)[0] ?? Object.keys(icons)[0];
+      const offset = this.storage.getDayIcons(date)[days[0]]?.length ?? 0;
+      this.parser.mergeFoodIntoDay(currentData, sheetData, days[0], offset, sourceDay);
       this.storage.setSheetData(date, currentData);
-      this.storage.setAddedFoodLink(date, sheetUrl, days[0]);
+      this.storage.setAddedFoodLink(date, sheetUrl, days[0], { [days[0]]: icons[sourceDay] ?? [] });
       this.storage.clearEatenDays(date, [days[0]]);
     } else {
       this.parser.mergeSheetDays(currentData, sheetData, days);
       this.storage.setSheetData(date, currentData);
       if (makeMain) {
-        this.storage.setMainSheetLink(date, sheetUrl);
+        this.storage.setMainSheetLink(date, sheetUrl, icons, days);
       } else {
-        this.storage.setAddedSheetLink(date, sheetUrl, days);
+        this.storage.setAddedSheetLink(date, sheetUrl, days, icons);
       }
       this.storage.clearEatenDays(date, days);
     }
@@ -145,21 +147,29 @@ export class SheetImportService {
     if (!date || !links || (!links.main && !links.days.length && !links.menu.length)) {
       return;
     }
-    const { sheetData, foodInfo } = links.main
-      ? await this.downloadData(links.main, false)
-      : { sheetData: {}, foodInfo: {} };
+    const { sheetData, foodInfo, icons } = links.main
+      ? await this.downloadData(links.main.url, false)
+      : { sheetData: {}, foodInfo: {}, icons: {} as Record<string, string[]> };
+    if (links.main) links.main.icons = icons;
+    const activeIcons = { ...icons };
     for (const addition of links.days) {
-      const { sheetData: addedData, foodInfo: addedFoodInfo } = await this.downloadData(addition.link, false);
+      const { sheetData: addedData, foodInfo: addedFoodInfo, icons: addedIcons } = await this.downloadData(addition.url, false);
+      const sourceDay = this.parser.getAvailableDays(addedData)[0] ?? Object.keys(addedIcons)[0];
+      addition.icons = addition.mode === 'add' ? { [addition.days[0]]: addedIcons[sourceDay] ?? [] } : addedIcons;
       Object.assign(foodInfo, addedFoodInfo);
       if (addition.mode === 'add') {
-        this.parser.mergeFoodIntoDay(sheetData, addedData, addition.days[0]);
+        const day = addition.days[0];
+        this.parser.mergeFoodIntoDay(sheetData, addedData, day, activeIcons[day]?.length ?? 0, sourceDay);
+        activeIcons[day] = [...(activeIcons[day] ?? []), ...(addition.icons[day] ?? [])];
       } else {
         this.parser.mergeSheetDays(sheetData, addedData, addition.days);
+        for (const day of addition.days) activeIcons[day] = addedIcons[day] ?? [];
       }
     }
     for (const menuLink of links.menu) {
       Object.assign(foodInfo, await this.downloadFoodInfo(menuLink));
     }
+    this.storage.setSheetLinks(date, links);
     this.storage.setSheetData(date, sheetData);
     this.storage.setFoodInfo(date, foodInfo);
     this.meals.reload();

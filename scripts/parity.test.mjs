@@ -315,25 +315,21 @@ test('workbook matches meal keywords without treating the first order as headers
     ],
     ['Test Employee', 'Омлет', 'Чай', 'Суп с фасолью', 'Салат Цезарь', 'Курица', 'Рис', 'Торт'],
   );
-  assert.deepEqual(meals, [
-    'Омлет', null, null, 'Чай', null, null, 'Суп с фасолью', 'Салат Цезарь', 'Курица', 'Рис', 'Торт',
-  ]);
+  assert.deepEqual(meals, ['Омлет', 'Чай', 'Суп с фасолью', 'Салат Цезарь', 'Курица', 'Рис', 'Торт']);
 });
 
-test('workbook ignores the Список and Чизбургер columns in a second header row', () => {
+test('workbook includes unknown columns in a second header row', () => {
   const meals = parseMonday(
     [1, 'Участник'],
     [null, null, 'СОК', 'Список', 'Салаты дня', 'Чизбургер', 'Выпечка - десерты'],
     [2, 'Test Employee', 'Яблоко', 'Ignore', 'Цезарь', 'Бургер', 'Кекс'],
   );
-  assert.deepEqual(meals, [
-    null, null, null, 'Яблоко', null, null, null, 'Цезарь', null, null, 'Кекс',
-  ]);
+  assert.deepEqual(meals, ['Яблоко', 'Ignore', 'Цезарь', 'Бургер', 'Кекс']);
 });
 
 test('workbook accepts Чизбургер as a meal under the exact Бургер heading', () => {
   const meals = parseMonday(['Сотрудник', 'Бургер'], ['Test Employee', 'Чизбургер']);
-  assert.equal(meals[8], 'Чизбургер');
+  assert.equal(meals[0], 'Чизбургер');
 });
 
 class TestDate extends Date {
@@ -357,6 +353,7 @@ function mealState(dates = ['2026-10-26'], dataByDate = {}) {
   };
   values.set('sheetDates', JSON.stringify(dates));
   for (const date of dates) {
+    values.set('sheetLink_' + date, JSON.stringify({ main: { url: 'test', icons: { вт: ['🍳', '❓', '❓', '🧋'] } }, days: [], menu: [] }));
     values.set('sheetData_' + date, JSON.stringify(dataByDate[date] ?? data));
     values.set(
       'foodInfo_' + date,
@@ -508,6 +505,7 @@ function mealActions(meals = ['Завтрак', null, null, 'Кофе'], eaten =
   );
   const actions = new MealActionsComponent();
   actions.meals = {
+    icons: () => ({ вт: ['🍳', '1️⃣', '2️⃣', '🧋', '🥨', '🌯', '🍲', '🥗', '🍗'], чт: ['🍳', '1️⃣', '2️⃣', '🧋', '🥨', '🌯', '🍲', '🥗', '🍗'] }),
     meals: () => meals,
     eaten: () => eaten,
     error: {
