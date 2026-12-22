@@ -86,7 +86,18 @@ export class StorageService {
   setMainSheetLink(date: string, link: string, icons: Record<string, string[]>, days: string[]): void {
     this.ensureWeek(date);
     const links = this.getSheetLinks(date);
-    links.main = { url: link, icons: { ...links.main?.icons, ...Object.fromEntries(days.map(day => [day, icons[day] ?? []])) } };
+    const previousMain = links.main;
+    const selectedDays = new Set(days);
+    links.days = links.days
+      .map(entry => ({ ...entry, days: entry.days.filter(day => !selectedDays.has(day)) }))
+      .filter(entry => entry.days.length > 0);
+    if (previousMain) {
+      const remainingDays = Object.keys(previousMain.icons).filter(day => !selectedDays.has(day));
+      if (remainingDays.length) {
+        links.days.unshift({ ...previousMain, days: remainingDays, mode: 'replace' });
+      }
+    }
+    links.main = { url: link, icons: Object.fromEntries(days.filter(day => icons[day]).map(day => [day, icons[day]])) };
     this.write(`sheetLink_${date}`, links);
   }
 
@@ -124,11 +135,7 @@ export class StorageService {
     const links = this.getSheetLinks(date);
     const selectedDays = new Set(dayNames);
     links.days = links.days
-      .map((entry) =>
-        entry.mode === 'replace'
-          ? { ...entry, days: entry.days.filter((day) => !selectedDays.has(day)) }
-          : entry,
-      )
+      .map(entry => ({ ...entry, days: entry.days.filter(day => !selectedDays.has(day)) }))
       .filter((entry) => entry.days.length > 0);
     links.days.push({ url: link, icons, days: dayNames, mode: 'replace' });
     this.write(`sheetLink_${date}`, links);
