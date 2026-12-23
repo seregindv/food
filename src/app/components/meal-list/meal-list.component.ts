@@ -18,4 +18,11 @@ export class MealListComponent {
   readonly foodItems = computed(() =>
     this.meals.itemsForDay(this.meals.selectedDay()).filter((item) => item.info),
   );
+
+  cycleStatus(index: number, event: Event): void {
+    const status = this.meals.cycleMealStatus(index);
+    const checkbox = event.target as HTMLInputElement;
+    checkbox.checked = status === 'eaten';
+    checkbox.indeterminate = status === 'reserved';
+  }
 }

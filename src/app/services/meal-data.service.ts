@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { StorageService, SavedSheet } from './storage.service';
-import { FoodInfo, MealView, mealNames } from '../models/meal-view';
+import { FoodInfo, MealDayStatus, MealStatus, MealView, mealNames } from '../models/meal-view';
 
 export const DAY_NAMES = ['пн', 'вт', 'ср', 'чт', 'пт'];
 const saladKeywords = ['цезарь', 'салат', 'оливье', 'спаржа', 'морковь', 'капуста'];
@@ -38,6 +38,7 @@ export class MealDataService {
   readonly employees = signal<string[]>([]);
   readonly meals = signal<(string | null)[]>([]);
   readonly eaten = signal<number[]>([]);
+  readonly reserved = signal<number[]>([]);
   readonly days = signal<string[]>(DAY_NAMES);
   readonly mascot = signal('donkey');
   readonly displayNutrition = signal(false);
@@ -106,24 +107,37 @@ export class MealDataService {
     this.selectedDay.set(day);
     const employeeData = this.data()[this.selectedEmployee()] ?? {};
     this.meals.set(employeeData[day] ?? []);
-    this.eaten.set(
-      this.storage.getEaten(this.selectedWeek())[this.selectedEmployee()]?.[day] ?? [],
-    );
+    const status = this.storage.getMealStatuses(this.selectedWeek())[this.selectedEmployee()]?.[day];
+    this.eaten.set(status?.eaten ?? []);
+    this.reserved.set(status?.reserved ?? []);
   }
 
-  setEaten(index: number, checked: boolean): void {
+  cycleMealStatus(index: number): MealStatus {
     const date = this.selectedWeek(),
       employee = this.selectedEmployee(),
       day = this.selectedDay();
     if (!date || !employee || !day) {
-      return;
+      return 'normal';
     }
-    const all = this.storage.getEaten(date);
-    const list = all[employee]?.[day] ?? [];
-    const next = checked ? [...new Set([...list, index])] : list.filter((item) => item !== index);
+    const all = this.storage.getMealStatuses(date);
+    const current = all[employee]?.[day] ?? { eaten: [], reserved: [] };
+    const status = this.mealStatus(index, current);
+    const next: MealDayStatus = {
+      eaten: current.eaten.filter(item => item !== index),
+      reserved: current.reserved.filter(item => item !== index),
+    };
+    const nextStatus = status === 'normal' ? 'reserved' : status === 'reserved' ? 'eaten' : 'normal';
+    if (nextStatus === 'reserved') next.reserved.push(index);
+    if (nextStatus === 'eaten') next.eaten.push(index);
     all[employee] = { ...(all[employee] ?? {}), [day]: next };
-    this.storage.setEaten(date, all);
-    this.eaten.set(next);
+    this.storage.setMealStatuses(date, all);
+    this.eaten.set(next.eaten);
+    this.reserved.set(next.reserved);
+    return nextStatus;
+  }
+
+  private mealStatus(index: number, status: MealDayStatus): MealStatus {
+    return status.eaten.includes(index) ? 'eaten' : status.reserved.includes(index) ? 'reserved' : 'normal';
   }
 
   deleteWeek(date: string): void {
@@ -151,10 +165,10 @@ export class MealDataService {
 
   itemsForDay(day: string): MealView[] {
     const values = this.data()[this.selectedEmployee()]?.[day] ?? [];
-    const eaten =
+    const status =
       day === this.selectedDay()
-        ? this.eaten()
-        : (this.storage.getEaten(this.selectedWeek())[this.selectedEmployee()]?.[day] ?? []);
+        ? { eaten: this.eaten(), reserved: this.reserved() }
+        : (this.storage.getMealStatuses(this.selectedWeek())[this.selectedEmployee()]?.[day] ?? { eaten: [], reserved: [] });
     return values.flatMap((name, index) => {
       if (!name) return [];
       const info = this.foodInfo()[name.trim()];
@@ -170,7 +184,8 @@ export class MealDataService {
           name,
           ...mealNames(name),
           info,
-          checked: eaten.includes(index),
+          checked: status.eaten.includes(index),
+          status: this.mealStatus(index, status),
           hasNutrition: numbers.some((value) => value != null),
           nutrition: numbers.map(formatNutrition),
         },

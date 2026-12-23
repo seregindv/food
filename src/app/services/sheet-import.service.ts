@@ -110,7 +110,7 @@ export class SheetImportService {
       this.parser.mergeFoodIntoDay(currentData, sheetData, days[0], offset, sourceDay);
       this.storage.setSheetData(date, currentData);
       this.storage.setAddedFoodLink(date, sheetUrl, days[0], { [days[0]]: icons[sourceDay] ?? [] });
-      this.storage.clearEatenDays(date, [days[0]]);
+      this.storage.clearMealStatusDays(date, [days[0]]);
     } else {
       this.parser.mergeSheetDays(currentData, sheetData, days);
       this.storage.setSheetData(date, currentData);
@@ -119,7 +119,7 @@ export class SheetImportService {
       } else {
         this.storage.setAddedSheetLink(date, sheetUrl, days, icons);
       }
-      this.storage.clearEatenDays(date, days);
+      this.storage.clearMealStatusDays(date, days);
     }
     this.meals.reload();
     this.meals.selectWeek(date);

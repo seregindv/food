@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { MealDayStatus } from '../models/meal-view';
 
 export interface SavedSheet {
   date: string;
@@ -61,11 +62,21 @@ export class StorageService {
     return this.read(`foodInfo_${date}`) ?? {};
   }
 
-  getEaten(date: string): Record<string, Record<string, number[]>> {
-    return this.read(`eaten_${date}`) ?? {};
+  getMealStatuses(date: string): Record<string, Record<string, MealDayStatus>> {
+    const stored = this.read<Record<string, Record<string, MealDayStatus>>>(`eaten_${date}`) ?? {};
+    return Object.fromEntries(
+      Object.entries(stored).map(([employee, days]) => [
+        employee,
+        Object.fromEntries(
+          Object.entries(days).filter(([, status]) =>
+            Array.isArray(status?.eaten) && Array.isArray(status?.reserved),
+          ),
+        ),
+      ]),
+    );
   }
 
-  setEaten(date: string, data: unknown): void {
+  setMealStatuses(date: string, data: Record<string, Record<string, MealDayStatus>>): void {
     this.write(`eaten_${date}`, data);
   }
 
@@ -170,14 +181,14 @@ export class StorageService {
     this.write(`sheetLink_${date}`, links);
   }
 
-  clearEatenDays(date: string, dayNames: string[]): void {
-    const eaten = this.getEaten(date);
-    for (const employeeData of Object.values(eaten)) {
+  clearMealStatusDays(date: string, dayNames: string[]): void {
+    const statuses = this.getMealStatuses(date);
+    for (const employeeData of Object.values(statuses)) {
       for (const day of dayNames) {
         delete employeeData[day];
       }
     }
-    this.setEaten(date, eaten);
+    this.setMealStatuses(date, statuses);
   }
 
   private read<T>(key: string): T | null {

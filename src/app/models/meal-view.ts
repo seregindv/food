@@ -13,6 +13,13 @@ export interface FoodInfo {
   shelfLife?: string | number;
 }
 
+export type MealStatus = 'normal' | 'reserved' | 'eaten';
+
+export interface MealDayStatus {
+  eaten: number[];
+  reserved: number[];
+}
+
 export interface MealView {
   index: number;
   icon: string;
@@ -21,6 +28,7 @@ export interface MealView {
   secondary: string;
   info?: FoodInfo;
   checked: boolean;
+  status: MealStatus;
   nutrition: string[];
   hasNutrition: boolean;
 }
