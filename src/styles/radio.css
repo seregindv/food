@@ -144,7 +144,7 @@
   left: -1px;
   width: 27px;
   height: 48px;
-  background: url('/fridge.svg') center / contain no-repeat;
+  background: url('../../public/fridge.svg') center / contain no-repeat;
 }
 
 .meal input[type="checkbox"]:indeterminate::before {
