@@ -149,7 +149,10 @@
 
 .meal input[type="checkbox"]:indeterminate::before {
   top: 19px;
-  left: -1.5px;
+  left: -1px;
+  width: 27px;
+  text-align: center;
+  z-index: 1;
 }
 
 input[type="checkbox"]:checked {
